@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard — Student Admission System</title>
+    <meta name="description" content="Admin Dashboard for Student Admission Management">
+    <link rel="stylesheet" href="styles.css">
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#2563eb">
+    <!-- SheetJS CDN for .XLSX parsing -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+    <style>
+        .page-title {
+            font-size: 1.5rem;
+            font-weight: 800;
+            margin-bottom: 2rem;
+            color: var(--text-primary);
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+        .page-title .badge {
+            font-size: 0.7rem;
+            font-weight: 600;
+            background: var(--primary-glow);
+            color: var(--primary);
+            padding: 0.25rem 0.75rem;
+            border-radius: 999px;
+            letter-spacing: 0.03em;
+        }
+        .form-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 0 1.5rem;
+        }
+        @media(max-width: 600px) {
+            .form-grid { grid-template-columns: 1fr; }
+        }
+        .form-grid .full-width { grid-column: 1 / -1; }
+        .bulk-form-row {
+            display: flex;
+            gap: 1rem;
+            align-items: flex-end;
+            flex-wrap: wrap;
+        }
+        .bulk-form-row > * {
+            flex: 1;
+            min-width: 140px;
+        }
+        .bulk-status {
+            margin-top: 1rem;
+            font-weight: 600;
+            display: none;
+            padding: 0.6rem 1rem;
+            border-radius: var(--radius-md);
+            text-align: center;
+            font-size: 0.85rem;
+        }
+        .upload-zone {
+            border: 2px dashed var(--border);
+            padding: 3rem 1rem;
+            width: 100%;
+            border-radius: var(--radius-lg);
+            text-align: center;
+            cursor: pointer;
+            transition: var(--transition);
+            background: var(--surface-hover);
+        }
+        .upload-zone:hover {
+            border-color: var(--primary);
+            background: var(--primary-glow);
+        }
+        /* Admin Mobile Responsive */
+        @media (max-width: 768px) {
+            .page-title {
+                font-size: 1.2rem;
+                margin-bottom: 1.25rem;
+                flex-wrap: wrap;
+            }
+            .bulk-form-row {
+                flex-direction: column;
+                gap: 0.75rem;
+            }
+            .bulk-form-row > * {
+                min-width: 100%;
+            }
+        }
+        @media (max-width: 480px) {
+            .page-title {
+                font-size: 1rem;
+                margin-bottom: 1rem;
+            }
+            .page-title .badge {
+                font-size: 0.6rem;
+                padding: 0.2rem 0.5rem;
+            }
+            .form-grid {
+                gap: 0;
+            }
+            .upload-zone {
+                padding: 2rem 0.75rem;
+                font-size: 0.85rem;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="mobile-header">
+        <h2 style="font-size: 1.1rem; margin: 0; font-weight: 700;">Admin Portal</h2>
+        <button class="menu-toggle" id="menuToggle">&#9776;</button>
+    </div>
+
+    <div class="dashboard-layout">
+        <!-- Sidebar Navigation -->
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-header">
+                <h2>Admin Portal</h2>
+            </div>
+            <ul class="sidebar-menu" id="sidebarMenu">
+                <li><a data-target="secHome" class="active">Dashboard</a></li>
+                <li><a data-target="secAdd">New Admission</a></li>
+                <li><a data-target="secList">Student List</a></li>
+                <li><a data-target="secCode">Access Codes</a></li>
+                <li><a data-target="secUpload">Excel Upload</a></li>
+                <li><a data-target="secReports">Reports</a></li>
+            </ul>
+            <div class="sidebar-footer">
+                <a href="#" id="logoutBtn">Sign Out</a>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="main-content">
+
+            <!-- ===== HOME / DASHBOARD ===== -->
+            <section id="secHome">
+                <div class="page-title">Dashboard <span class="badge">Overview</span></div>
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <h3>Total Students</h3>
+                        <div class="stat-value" id="statTotalStudents">0</div>
+                    </div>
+                    <div class="stat-card">
+                        <h3>Total Admissions</h3>
+                        <div class="stat-value" id="statTotalAdmissions">0</div>
+                    </div>
+                    <div class="stat-card" style="border-top-color: var(--success);">
+                        <h3>Active Access Codes</h3>
+                        <div class="stat-value" id="statTotalCodes">0</div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <h3 style="margin-bottom: 1rem; font-size: 1rem;">Recent Admissions</h3>
+                    <div class="table-container">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Serial No.</th>
+                                    <th>Student Name</th>
+                                    <th>Access Code</th>
+                                    <th>Date</th>
+                                </tr>
+                            </thead>
+                            <tbody id="recentTableBody">
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ===== NEW ADMISSION ===== -->
+            <section id="secAdd" class="hidden">
+                <div class="page-title">New Admission</div>
+                <div class="card" style="max-width: 800px; margin: 0 auto;">
+                    <form id="admissionForm">
+                        <div class="form-grid">
+                            <div class="form-group">
+                                <label>Serial Number (Auto)</label>
+                                <input type="text" id="serialNumber" readonly style="background-color: var(--border-light); color: var(--text-muted); font-weight: 700;">
+                            </div>
+                            <div class="form-group">
+                                <label>Access Code</label>
+                                <div style="display: flex; gap: 0.5rem;">
+                                    <input type="text" id="accessCode" required readonly style="background-color: var(--border-light); color: var(--primary); font-weight: 700; flex-grow: 1;" placeholder="Click Generate">
+                                    <button type="button" id="generateCodeBtn" class="btn secondary" style="white-space: nowrap;">Generate</button>
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label>Student Name *</label>
+                                <input type="text" id="studentName" required placeholder="Full name">
+                            </div>
+                            <div class="form-group">
+                                <label>Father's Name *</label>
+                                <input type="text" id="fatherName" required placeholder="Father's name">
+                            </div>
+                            <div class="form-group">
+                                <label>Mobile Number *</label>
+                                <input type="tel" id="mobileNumber" required pattern="[0-9]{10}" maxlength="10" placeholder="10 digits">
+                            </div>
+                            <div class="form-group">
+                                <label>Community *</label>
+                                <select id="community" required>
+                                    <option value="" disabled selected>Select...</option>
+                                    <option value="General">General</option>
+                                    <option value="OBC">OBC</option>
+                                    <option value="SC">SC</option>
+                                    <option value="ST">ST</option>
+                                    <option value="Other">Other</option>
+                                </select>
+                            </div>
+                            <div class="form-group full-width">
+                                <label>Address *</label>
+                                <textarea id="address" rows="2" required placeholder="Full address"></textarea>
+                            </div>
+                            <div class="form-group full-width">
+                                <label>Scheme Name</label>
+                                <input type="text" id="schemeName" placeholder="Optional">
+                            </div>
+                        </div>
+                        <div style="margin-top: 1.5rem;">
+                            <button type="submit" class="btn primary" style="width: 100%; padding: 0.85rem;">Save Admission</button>
+                        </div>
+                    </form>
+                </div>
+            </section>
+
+            <!-- ===== STUDENT LIST ===== -->
+            <section id="secList" class="hidden">
+                <div class="card">
+                    <div class="section-header" style="display: flex; gap: 1rem; flex-wrap: wrap; justify-content: space-between; align-items: center;">
+                        <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+                            <h2 style="font-size: 1.15rem; margin: 0;">Student List</h2>
+                            <select id="sortSerialSelect" style="padding: 0.45rem 0.75rem; border: 1.5px solid var(--border); border-radius: var(--radius-sm); color: var(--text-secondary); font-weight: 600; cursor: pointer; font-size: 0.8rem; font-family: inherit;">
+                                <option value="asc">Serial ↑ Asc</option>
+                                <option value="desc">Serial ↓ Desc</option>
+                            </select>
+                        </div>
+                        <input type="search" id="searchInput" class="search-bar" placeholder="Search students..." style="margin: 0; min-width: 220px;">
+                    </div>
+                    <div class="table-container">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>S.No</th>
+                                    <th>Student Name</th>
+                                    <th>Access Code</th>
+                                    <th>Community</th>
+                                    <th>Scheme</th>
+                                    <th>Remark</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="studentTableBody">
+                            </tbody>
+                        </table>
+                    </div>
+                    <p id="noDataText" style="text-align:center; display:none; color: var(--text-muted); padding: 2.5rem; font-size: 0.9rem;">No student records found.</p>
+                </div>
+            </section>
+
+            <!-- ===== ACCESS CODE MANAGEMENT ===== -->
+            <section id="secCode" class="hidden">
+                <div class="card" style="border-top: 3px solid var(--primary); background: var(--surface-hover);">
+                    <h3 style="margin-bottom: 0.5rem; font-size: 1.05rem;">Bulk Access Code Assignment</h3>
+                    <p style="color: var(--text-muted); margin-bottom: 1.5rem; font-size: 0.82rem;">Assign a specific access code to an existing range of serial numbers.</p>
+
+                    <form id="bulkGenerateForm" class="bulk-form-row">
+                        <div class="form-group" style="margin-bottom: 0;">
+                            <label for="bulkStart">Start Serial</label>
+                            <input type="number" id="bulkStart" required min="1" placeholder="1">
+                        </div>
+                        <div class="form-group" style="margin-bottom: 0;">
+                            <label for="bulkEnd">End Serial</label>
+                            <input type="number" id="bulkEnd" required min="1" placeholder="10">
+                        </div>
+                        <div class="form-group" style="margin-bottom: 0;">
+                            <label for="bulkCodeInput">Access Code</label>
+                            <input type="text" id="bulkCodeInput" required placeholder="CODE1001">
+                        </div>
+                        <div>
+                            <button type="submit" class="btn primary" style="width: 100%; white-space: nowrap; padding: 0.7rem 1.25rem;">Assign Code</button>
+                        </div>
+                    </form>
+
+                    <div id="bulkStatus" class="bulk-status"></div>
+                </div>
+
+                <div class="card">
+                    <div class="section-header">
+                        <h2 style="font-size: 1.15rem; margin: 0;">Active Access Codes</h2>
+                        <button id="copyAllCodesBtn" class="btn secondary small">Copy All Codes</button>
+                    </div>
+                    <div class="table-container">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Code</th>
+                                    <th>Serial No.</th>
+                                    <th>Student</th>
+                                    <th>Status</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="codeTableBody">
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ===== EXCEL UPLOAD ===== -->
+            <section id="secUpload" class="hidden">
+                <div class="card" style="max-width: 1000px; margin: 0 auto;">
+                    <div class="page-title" style="justify-content: center;">Bulk Data Upload <span class="badge">Excel & CSV</span></div>
+
+                    <div style="text-align: center; margin-bottom: 2rem;">
+                        <button id="downloadSampleBtn" class="btn secondary">Download Sample Template</button>
+                    </div>
+
+                    <div id="uploadInputArea" style="display: flex; flex-direction: column; gap: 1rem; align-items: center; margin-bottom: 1rem;">
+                        <label for="dataFile" style="font-weight: 600; width: 100%; text-align: center; color: var(--text-muted); font-size: 0.85rem;">Select a .xlsx or .csv file to upload</label>
+                        <input type="file" id="dataFileInput" accept=".csv, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.ms-excel" required class="upload-zone">
+                        <button type="button" class="btn primary" style="width: 100%; padding: 0.85rem; font-size: 0.95rem; margin-top: 0.5rem;" id="previewFileBtn">Preview File Data</button>
+                    </div>
+
+                    <div id="uploadStatus" style="margin-top: 1.5rem; text-align: center; font-weight: 600; padding: 1rem; border-radius: var(--radius-md); display: none; font-size: 0.85rem;"></div>
+
+                    <!-- Preview Container -->
+                    <div id="previewContainer" class="hidden" style="margin-top: 2rem; border-top: 1px solid var(--border); padding-top: 2rem;">
+                        <h3 style="font-size: 1rem; margin-bottom: 0.5rem;">Data Preview</h3>
+                        <p style="color: var(--text-muted); font-size: 0.82rem; margin-bottom: 1rem;">Verify the data below before importing.</p>
+
+                        <div class="table-container" style="max-height: 400px; overflow-y: auto; margin-bottom: 1.5rem;">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>Student Name</th>
+                                        <th>Father Name</th>
+                                        <th>Mobile Number</th>
+                                        <th>Address</th>
+                                        <th>Community</th>
+                                        <th>Scheme Name</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="previewTableBody">
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div style="display: flex; gap: 1rem;">
+                            <button id="cancelImportBtn" class="btn danger" style="flex: 1;">Cancel</button>
+                            <button id="confirmImportBtn" class="btn success" style="flex: 2;">Confirm & Import</button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ===== REPORTS ===== -->
+            <section id="secReports" class="hidden">
+                <div class="card">
+                    <div class="page-title" style="justify-content: center;">Export Reports</div>
+                    <div class="stats-grid" style="grid-template-columns: 1fr; max-width: 400px; margin: 0 auto;">
+                        <div class="stat-card" style="border-top-color: var(--success);">
+                            <h3 style="margin-bottom: 1.5rem;">Admission Report</h3>
+                            <button id="downloadFullReportBtn" class="btn success" style="width: 100%;">Export to Excel</button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+        </main>
+    </div>
+
+    <!-- Edit Student Modal -->
+    <div id="editModal" class="modal-overlay hidden">
+        <div class="modal-content">
+            <h3 style="margin-bottom: 1.25rem; font-size: 1.15rem;">Edit Student Record</h3>
+            <form id="editForm">
+                <input type="hidden" id="editOriginalId">
+                <div class="form-group">
+                    <label>Serial Number</label>
+                    <input type="text" id="editSerial" readonly style="background-color: var(--border-light); color: var(--text-muted); font-weight: 700;">
+                </div>
+                <div class="form-group">
+                    <label>Access Code</label>
+                    <input type="text" id="editAccessCode" readonly style="background-color: var(--border-light); color: var(--primary); font-weight: 700;">
+                </div>
+                <div class="form-group">
+                    <label>Student Name</label>
+                    <input type="text" id="editName" required>
+                </div>
+                <div class="form-group">
+                    <label>Father Name</label>
+                    <input type="text" id="editFather">
+                </div>
+                <div class="form-group">
+                    <label>Mobile Number</label>
+                    <input type="tel" id="editMobile">
+                </div>
+                <div class="form-group">
+                    <label>Address</label>
+                    <textarea id="editAddress" rows="2"></textarea>
+                </div>
+                <div class="form-group">
+                    <label>Community</label>
+                    <select id="editCommunity">
+                        <option value="General">General</option>
+                        <option value="OBC">OBC</option>
+                        <option value="SC">SC</option>
+                        <option value="ST">ST</option>
+                        <option value="Other">Other</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Scheme Name</label>
+                    <input type="text" id="editScheme">
+                </div>
+                <div class="form-group">
+                    <label>Remark</label>
+                    <textarea id="editRemark" rows="2" placeholder="Add remark..."></textarea>
+                </div>
+                <div style="display: flex; gap: 0.75rem; margin-top: 1.5rem;">
+                    <button type="button" id="closeEditBtn" class="btn secondary">Cancel</button>
+                    <button type="submit" class="btn primary" style="flex-grow: 1;">Save Changes</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="toast">Action completed successfully!</div>
+
+    <script src="admin.js"></script>
+</body>
+</html>
